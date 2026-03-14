@@ -4,10 +4,12 @@ import { assistantAgent } from './../agents/assistantAgent';
 import { z } from "zod"
 
 // ワークフローの流れ
-// 1.confluenceにあるページ一覧で取得（条件や範囲は指定）
-// 2.1の結果を回して詳細ページを読み込む。（今回は便宜的に最初のページだけ）
-// 3.AI側のシステムプロンプトを準備（待ち受ける側のシステムプロンプト）
-//   (2は答えるための回答を準備しただけ)
+// 1.ユーザーの入力を受け取り、AIエージェントを使ってCQLクエリを作成
+// 2.confluenceSearchPagesToolを使って、Confluenceから該当ページ一覧を取得
+// 3.2の結果から最初の1ページを取得するのに必要な情報を整理し、抽出(次に渡す)
+// 4.confluenceGetPagesToolで詳細ページを取得
+// 5.4の結果をこれまで入力した値を使って、AIに聞く前のpromptを作成
+// 6.AIにpromptを投げて、返ってきたレスポンスをoutputSchemaに沿って整形して返却する
 
 
 // ツールからステップを作成（ワークフロー上で使えるようにする）
@@ -15,7 +17,7 @@ const confluenceSearchPagesStep = createStep(confluenceSearchPagesTool)
 const confluenceGetPagesStep = createStep(confluenceGetPagesTool)
 
 // ワークフローの大枠定義
-export const workFlow = createWorkflow({
+export const confluenceWorkFlow = createWorkflow({
     id: 'confluenceWorkFlow',
     description: "自然言語の質問からConfluenceで要件定義を検索し、内容を要約して回答します。",
     inputSchema: z.object({
@@ -61,6 +63,7 @@ export const workFlow = createWorkflow({
             `;
 
             try {
+                // ここでassistantAgent（AI）を使って、ユーザー入力をユーザクエリに変換
                 const result = await assistantAgent.generateVNext(prompt);
                 // マークダウンコードブロックや余分なテキストを除去してCQLのみ抽出
                 let cql = result.text.trim();
